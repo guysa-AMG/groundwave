@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "scheme": "groundwave",
+    "userInterfaceStyle": "automatic",
+    "orientation": "default",
+    "web": {
+      "output": "static"
+    },
+    "name": "groundwave",
+    "slug": "groundwave",
+    "android": {
+      "package": "com.anonymous.groundwave"
+    },
+    "plugins": [
+      [
+        "expo-dev-client",
+        {
+          "showMenuAtLaunch": false,
+          "skipOnboarding": true
+        }
+      ],
+      "expo-router"
+    ]
+  }
+}
