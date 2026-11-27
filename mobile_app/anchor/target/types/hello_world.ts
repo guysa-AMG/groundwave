@@ -5,7 +5,7 @@
  * IDL can be found at `target/idl/hello_world.json`.
  */
 export type HelloWorld = {
-  "address": "2P87M7dmFfBcWJya5o8NVND4Lpe7FJ5nnKYZmAi5DoKX",
+  "address": "BneHHhN7nSXgjZytQWLsi1TRY7xMz83FxpkKgoCb1n2d",
   "metadata": {
     "name": "helloWorld",
     "version": "0.1.0",

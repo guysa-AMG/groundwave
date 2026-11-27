@@ -23,7 +23,7 @@ export async function findInitializeCounterPda(
   config: { programAddress?: Address | undefined } = {},
 ): Promise<ProgramDerivedAddress> {
   const {
-    programAddress = '2P87M7dmFfBcWJya5o8NVND4Lpe7FJ5nnKYZmAi5DoKX' as Address<'2P87M7dmFfBcWJya5o8NVND4Lpe7FJ5nnKYZmAi5DoKX'>,
+    programAddress = 'BneHHhN7nSXgjZytQWLsi1TRY7xMz83FxpkKgoCb1n2d' as Address<'BneHHhN7nSXgjZytQWLsi1TRY7xMz83FxpkKgoCb1n2d'>,
   } = config
   return await getProgramDerivedAddress({
     programAddress,
