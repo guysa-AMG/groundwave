@@ -24,6 +24,7 @@ import {
   type ExtendedClient,
   type GetAccountInfoApi,
   type GetMultipleAccountsApi,
+  type HasAddress,
   type Instruction,
   type InstructionWithData,
   type ReadonlyUint8Array,
@@ -34,24 +35,32 @@ import {
   type SelfFetchFunctions,
   type SelfPlanAndSendFunctions,
 } from '@solana/kit/program-client-core'
-import { getCounterCodec, type Counter, type CounterArgs } from '../accounts'
 import {
-  getIncrementInstructionAsync,
-  getInitializeInstructionAsync,
-  parseIncrementInstruction,
-  parseInitializeInstruction,
-  type IncrementAsyncInput,
-  type InitializeAsyncInput,
-  type ParsedIncrementInstruction,
-  type ParsedInitializeInstruction,
+  getDropCodec,
+  getUnlockReceiptCodec,
+  type Drop,
+  type DropArgs,
+  type UnlockReceipt,
+  type UnlockReceiptArgs,
+} from '../accounts'
+import {
+  getCreateDropInstructionAsync,
+  getUnlockInstructionAsync,
+  parseCreateDropInstruction,
+  parseUnlockInstruction,
+  type CreateDropAsyncInput,
+  type ParsedCreateDropInstruction,
+  type ParsedUnlockInstruction,
+  type UnlockAsyncInput,
 } from '../instructions'
-import { findCounterPda, findInitializeCounterPda } from '../pdas'
+import { findDropPda, findReceiptPda } from '../pdas'
 
 export const HELLO_WORLD_PROGRAM_ADDRESS =
   'BneHHhN7nSXgjZytQWLsi1TRY7xMz83FxpkKgoCb1n2d' as Address<'BneHHhN7nSXgjZytQWLsi1TRY7xMz83FxpkKgoCb1n2d'>
 
 export enum HelloWorldAccount {
-  Counter,
+  Drop,
+  UnlockReceipt,
 }
 
 export function identifyHelloWorldAccount(
@@ -61,11 +70,20 @@ export function identifyHelloWorldAccount(
   if (
     containsBytes(
       data,
-      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([255, 176, 4, 245, 188, 253, 124, 25])),
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([56, 174, 80, 200, 182, 146, 223, 35])),
       0,
     )
   ) {
-    return HelloWorldAccount.Counter
+    return HelloWorldAccount.Drop
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([71, 186, 56, 96, 66, 251, 142, 252])),
+      0,
+    )
+  ) {
+    return HelloWorldAccount.UnlockReceipt
   }
   throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT, {
     accountData: data,
@@ -74,8 +92,8 @@ export function identifyHelloWorldAccount(
 }
 
 export enum HelloWorldInstruction {
-  Increment,
-  Initialize,
+  CreateDrop,
+  Unlock,
 }
 
 export function identifyHelloWorldInstruction(
@@ -85,20 +103,20 @@ export function identifyHelloWorldInstruction(
   if (
     containsBytes(
       data,
-      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([11, 18, 104, 9, 104, 174, 59, 33])),
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([157, 142, 145, 247, 92, 73, 59, 48])),
       0,
     )
   ) {
-    return HelloWorldInstruction.Increment
+    return HelloWorldInstruction.CreateDrop
   }
   if (
     containsBytes(
       data,
-      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([175, 175, 109, 31, 13, 152, 155, 237])),
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([101, 155, 40, 21, 158, 189, 56, 203])),
       0,
     )
   ) {
-    return HelloWorldInstruction.Initialize
+    return HelloWorldInstruction.Unlock
   }
   throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION, {
     instructionData: data,
@@ -107,21 +125,21 @@ export function identifyHelloWorldInstruction(
 }
 
 export type ParsedHelloWorldInstruction<TProgram extends string = 'BneHHhN7nSXgjZytQWLsi1TRY7xMz83FxpkKgoCb1n2d'> =
-  | ({ instructionType: HelloWorldInstruction.Increment } & ParsedIncrementInstruction<TProgram>)
-  | ({ instructionType: HelloWorldInstruction.Initialize } & ParsedInitializeInstruction<TProgram>)
+  | ({ instructionType: HelloWorldInstruction.CreateDrop } & ParsedCreateDropInstruction<TProgram>)
+  | ({ instructionType: HelloWorldInstruction.Unlock } & ParsedUnlockInstruction<TProgram>)
 
 export function parseHelloWorldInstruction<TProgram extends string>(
   instruction: Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array>,
 ): ParsedHelloWorldInstruction<TProgram> {
   const instructionType = identifyHelloWorldInstruction(instruction)
   switch (instructionType) {
-    case HelloWorldInstruction.Increment: {
+    case HelloWorldInstruction.CreateDrop: {
       assertIsInstructionWithAccounts(instruction)
-      return { instructionType: HelloWorldInstruction.Increment, ...parseIncrementInstruction(instruction) }
+      return { instructionType: HelloWorldInstruction.CreateDrop, ...parseCreateDropInstruction(instruction) }
     }
-    case HelloWorldInstruction.Initialize: {
+    case HelloWorldInstruction.Unlock: {
       assertIsInstructionWithAccounts(instruction)
-      return { instructionType: HelloWorldInstruction.Initialize, ...parseInitializeInstruction(instruction) }
+      return { instructionType: HelloWorldInstruction.Unlock, ...parseUnlockInstruction(instruction) }
     }
     default:
       throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__UNRECOGNIZED_INSTRUCTION_TYPE, {
@@ -141,40 +159,59 @@ export type HelloWorldPlugin = {
 }
 
 export type HelloWorldPluginAccounts = {
-  counter: ReturnType<typeof getCounterCodec> & SelfFetchFunctions<CounterArgs, Counter>
+  drop: ReturnType<typeof getDropCodec> & SelfFetchFunctions<DropArgs, Drop>
+  unlockReceipt: ReturnType<typeof getUnlockReceiptCodec> & SelfFetchFunctions<UnlockReceiptArgs, UnlockReceipt>
 }
 
 export type HelloWorldPluginInstructions = {
-  increment: (input: IncrementAsyncInput) => ReturnType<typeof getIncrementInstructionAsync> & SelfPlanAndSendFunctions
-  initialize: (
-    input: MakeOptional<InitializeAsyncInput, 'payer'>,
-  ) => ReturnType<typeof getInitializeInstructionAsync> & SelfPlanAndSendFunctions
+  createDrop: (
+    input: CreateDropAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCreateDropInstructionAsync> & SelfPlanAndSendFunctions
+  unlock: (
+    input: MakeOptional<UnlockAsyncInput, 'payer'>,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getUnlockInstructionAsync> & SelfPlanAndSendFunctions
 }
 
-export type HelloWorldPluginPdas = {
-  counter: typeof findCounterPda
-  initializeCounter: typeof findInitializeCounterPda
-}
+export type HelloWorldPluginPdas = { drop: typeof findDropPda; receipt: typeof findReceiptPda }
 
 export type HelloWorldPluginRequirements = ClientWithRpc<GetAccountInfoApi & GetMultipleAccountsApi> &
   ClientWithPayer &
   ClientWithTransactionPlanning &
   ClientWithTransactionSending
 
-export function helloWorldProgram() {
+export function helloWorldProgram(config: { programAddress?: Address | HasAddress } = {}) {
   return <T extends HelloWorldPluginRequirements>(client: T): ExtendedClient<T, { helloWorld: HelloWorldPlugin }> => {
     return extendClient(client, {
       helloWorld: <HelloWorldPlugin>{
-        accounts: { counter: addSelfFetchFunctions(client, getCounterCodec()) },
+        accounts: {
+          drop: addSelfFetchFunctions(client, getDropCodec()),
+          unlockReceipt: addSelfFetchFunctions(client, getUnlockReceiptCodec()),
+        },
         instructions: {
-          increment: (input) => addSelfPlanAndSendFunctions(client, getIncrementInstructionAsync(input)),
-          initialize: (input) =>
+          createDrop: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
-              getInitializeInstructionAsync({ ...input, payer: input.payer ?? client.payer }),
+              getCreateDropInstructionAsync(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          unlock: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getUnlockInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
             ),
         },
-        pdas: { counter: findCounterPda, initializeCounter: findInitializeCounterPda },
+        pdas: {
+          drop: (seeds, pdaConfig) =>
+            findDropPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
+          receipt: (seeds, pdaConfig) =>
+            findReceiptPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
+        },
         identifyAccount: identifyHelloWorldAccount,
         identifyInstruction: identifyHelloWorldInstruction,
         parseInstruction: parseHelloWorldInstruction,

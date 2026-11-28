@@ -1,131 +1,114 @@
-
 # Groundwave
-A location-based audio layer for the real world drop voice notes, local tips, and stories that unlock when people arrive.
-> Proof-of-presence audio on Solana. Voice drops that can only be heard
-> where they were recorded, paid for in micropayments, owned by the creator.
 
-[Demo video (2:30)](<link>) · [Live demo](<vercel link>) · [Download APK](<release link>) · [Program on Explorer](<link>)
+Groundwave is a location-based audio drop MVP for Android and Solana. A creator records
+audio, encrypts it on-device, uploads the ciphertext to IPFS, and registers a Drop PDA
+on devnet. A listener signs an unlock request, pays the creator, creates an Unlock
+receipt PDA, and receives the ciphertext key from the backend before local decryption.
 
-## Submission summary
+The system design is shown in `groundwave_system_design.png`.
 
-| Requirement | Where to find it |
-|---|---|
-| Project name and description | This section |
-| Unique Rust program on Solana | `programs/groundwave/` (Anchor) |
-| Deployed on devnet | [`<PROGRAM_ID>`](<explorer link>) |
-| Public repo, README, setup | This repo, see [Setup](#setup) |
-| Demo video (< 3 min) | [Link](<link>) |
-| Live demo link | [Link](<link>) |
-| Native Android app from official template | `app/` (scaffolded with `npx solana-mobile@latest create`, template: `<name>`; first commit is the untouched template) |
-| Working MWA connect and sign flow | `app/src/<path>`; see [Judge quickstart](#judge-quickstart) |
-| Installable APK | [GitHub Release v<x>](<link>), SHA-256: `<hash>` |
+## Repository layout
 
-## What it does
+- `mobile_app/` - Expo/React Native Android app
+- `backend/` - Express key-release and IPFS upload API
+- `mobile_app/anchor/` - Anchor Drop and Unlock program
 
-<3 to 4 sentences: record a voice note, it is encrypted and pinned to IPFS,
-registered on-chain with a coarse geohash, and unlockable only when a listener
-is physically within ~20 m and pays the unlock fee.>
+## MVP flow
 
-Why it needs a phone: microphone (record), location + on-device geofencing
-(access control), push notifications (discovery).
+1. Connect a Mobile Wallet Adapter wallet.
+2. Record audio and enter the drop details.
+3. Encrypt the audio locally with a random 32-byte libsodium key.
+4. Upload encrypted ciphertext to Pinata/IPFS through the backend.
+5. Create a Drop PDA containing the CID, geohash, location commitment, price, and creator.
+6. Select a drop, sign an unlock message, and submit the on-chain unlock instruction.
+7. The backend verifies the wallet signature, geohash cell, and Unlock receipt PDA, then releases the key.
+8. The app downloads ciphertext and decrypts it locally.
 
-## Judge quickstart
+Demo Mode is enabled by default for judge access and substitutes a fixed sample location.
 
-**3 minutes, from a desk, no travel required.**
+## Prerequisites
 
-1. Install the APK: <link>. Android 8+ (or emulator with the Fake Wallet).
-2. Open the app and tap **Connect Wallet** (Mobile Wallet Adapter).
-   Need devnet SOL? <faucet instructions>
-3. Tap **Record**, say something (max 30 s), tap **Drop**, and approve the transaction.
-   Your drop appears on [Explorer](<link>).
-4. Open **Settings → Demo Mode** (simulates being at a drop; real GPS gating is on by default).
-5. Open any pre-seeded drop (list below), tap **Unlock**, approve the payment,
-   and the audio decrypts and plays on-device.
-6. Check the on-chain result: the unlock receipt PDA and the payment split
-   (<explorer links to an example transaction>).
-
-Pre-seeded devnet drops: `<PDA 1>`, `<PDA 2>`, `<PDA 3>`
-Backend health check: `<worker URL>/health`
-
-## Deployed addresses (devnet)
-
-| Item | Address |
-|---|---|
-| Program | [`<ID>`](<link>) |
-| Example Drop PDA | [`<addr>`](<link>) |
-| Example Unlock receipt PDA | [`<addr>`](<link>) |
-| Example unlock transaction | [`<sig>`](<link>) |
-| <Badge mint, if built> | [`<addr>`](<link>) |
-
-Verify yourself: `solana program show <ID> --url devnet`
-
-## Architecture
-
-![system design](groundwave_system_design.png)
-
-1. **Drop:** the app encrypts audio on-device (XSalsa20-Poly1305 via `tweetnacl`)
-   and uploads the ciphertext through the backend to IPFS.
-2. **Register:** `create_drop` stores the CID, geohash (precision 7), location
-   commitment, price, and creator in a Drop PDA.
-3. **Unlock:** `unlock` transfers the fee (<95/5> split), writes an Unlock
-   receipt PDA, and <mints badge>.
-4. **Key release:** the backend verifies the receipt PDA on-chain, a wallet
-   signature, and the location claim, then returns the decryption key.
-5. **Play:** the app decrypts locally. Plaintext never touches a server.
-
-## Solana integration (every item links to code)
-
-| Component | Used for | Code |
-|---|---|---|
-| Anchor program | Drops, unlock, payment split, receipts | `programs/groundwave/src/lib.rs` |
-| Mobile Wallet Adapter | Connect and sign | `app/src/<file>` |
-| `@solana/web3.js` | Transactions, PDA derivation | `app/src/<file>` |
-| <Token-2022> | <Non-transferable badge> | `programs/.../<file>` |
-| <Helius RPC> | <Reads and webhooks> | `app/src/<file>` |
-| <SGT check> | <Free first unlock for Seeker owners> | `<file>` |
-
-## Tests
-
-```bash
-anchor test
-```
-<CI badge>. Covers: <create_drop, unlock happy path, double-unlock, wrong payer>.
-
-## Trust model and known limitations
-
-- **Key-release service is a trusted component.** Roadmap: Lit Protocol or TEE.
-- **GPS can be spoofed.** Mitigations today: <mock-location detection>.
-  Roadmap: Play Integrity, Wi-Fi/BLE corroboration.
-- **Demo Mode bypasses the location check** and exists only for judging.
-- Devnet only. Tested on: <Seeker / Pixel X / emulator with Fake Wallet>.
-- <Anything not built is stated here, not claimed above.>
+- Node.js 22+
+- Rust 1.89+
+- Solana CLI 3.1.10
+- Anchor CLI 1.1.2
+- Android Studio/JDK with an Android 8+ device or emulator
 
 ## Setup
 
-**Prerequisites:** Node <v>, Rust <v>, Solana CLI <v>, Anchor <v>, Android Studio / JDK <v>.
+### Backend
 
 ```bash
-git clone <repo> && cd groundwave
-
-# Program
-cd programs/groundwave && anchor build && anchor test
-anchor deploy --provider.cluster devnet
-
-# Backend
-cd worker && cp .env.example .env   # PINATA_JWT, RPC_URL, ...
-npm i && npm run dev
-
-# App
-cd app && cp .env.example .env
-npm i && npx expo run:android
+cd backend
+cp .env.example .env
+npm install
+npm run dev
 ```
 
-Env vars: see `.env.example` in each folder.
+Set `PINATA_JWT` to a Pinata API JWT. Set `DEMO_MODE=true` for the demo.
 
-## Roadmap
+### Anchor program
 
-<3 to 4 bullets, clearly labeled as not built.>
+```bash
+cd mobile_app/anchor
+anchor keys sync
+anchor build
+```
 
-## License
+The synced local program ID is written to `lib.rs` and `Anchor.toml`.
+To run the integration tests without Surfpool's interactive deployment selection,
+start a local validator with the built program in one terminal:
 
-MIT license can be found in the LICENSE file
+```bash
+cd mobile_app/anchor
+solana-test-validator --reset --bind-address 127.0.0.1 --gossip-port 8100 \
+  --bpf-program BneHHhN7nSXgjZytQWLsi1TRY7xMz83FxpkKgoCb1n2d \
+  target/deploy/hello_world.so
+```
+
+In another terminal, create an ephemeral local test wallet and run the test suite:
+
+```bash
+solana-keygen new --no-bip39-passphrase --outfile /tmp/groundwave-test-wallet.json
+cd mobile_app/anchor
+ANCHOR_PROVIDER_URL=http://127.0.0.1:8899 \
+ANCHOR_WALLET=/tmp/groundwave-test-wallet.json \
+anchor test --validator legacy --skip-local-validator --skip-deploy \
+  --provider.cluster localnet --provider.wallet /tmp/groundwave-test-wallet.json
+```
+
+### Android app
+
+```bash
+cd mobile_app
+cp .env.example .env
+npm install
+npm run android
+```
+
+Set `EXPO_PUBLIC_API_URL` to the backend URL reachable from the device or emulator.
+An emulator can use `http://10.0.2.2:8000`; a physical device needs the backend LAN URL.
+Set the backend's `SOLANA_RPC_URL` to the same cluster selected by the app.
+
+## Commands
+
+```bash
+cd backend && npm run build && npm test
+cd mobile_app && npx tsc --noEmit
+cd mobile_app && npm run android:build
+cd mobile_app/anchor && anchor build
+```
+
+## Trust model and current limitations
+
+- The backend is trusted to hold and release the demo decryption key.
+- Keys are held in memory by the backend process and are lost on restart.
+- Location is checked against the Drop's precision-7 geohash cell (roughly a 150 m cell,
+  depending on latitude); this is coarser than a 20 m radius.
+- The signed location claim comes from the device and can be spoofed. It is not a
+  cryptographic proof of physical presence. Mock-location mitigation and Play Integrity
+  are not implemented.
+- The unlock fee currently goes entirely to the Drop creator; protocol treasury fees are
+  disabled until a treasury can be securely configured.
+- The unlock flow is devnet-only and does not use a badge or token.
+- IPFS ciphertext remains encrypted; plaintext is only created on-device.

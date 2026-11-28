@@ -19,7 +19,22 @@
           "skipOnboarding": true
         }
       ],
-      "expo-router"
+      "expo-router",
+      "expo-audio",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Groundwave uses your location to discover nearby audio drops."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ]
   }
 }

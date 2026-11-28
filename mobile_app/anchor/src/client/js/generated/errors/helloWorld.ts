@@ -9,19 +9,35 @@
 import {
   isProgramError,
   type Address,
+  type HasAddress,
   type SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   type SolanaError,
 } from '@solana/kit'
 import { HELLO_WORLD_PROGRAM_ADDRESS } from '../programs'
 
-/** CounterOverflow: Counter has reached the maximum value */
-export const HELLO_WORLD_ERROR__COUNTER_OVERFLOW = 0x1770 // 6000
+/** DropIdOverflow: Drop ID overflow */
+export const HELLO_WORLD_ERROR__DROP_ID_OVERFLOW = 0x1770 // 6000
+/** InvalidGeohash: Geohash must contain exactly 7 bytes */
+export const HELLO_WORLD_ERROR__INVALID_GEOHASH = 0x1771 // 6001
+/** InvalidCid: CID is too long */
+export const HELLO_WORLD_ERROR__INVALID_CID = 0x1772 // 6002
+/** InvalidPrice: Unlock price must be greater than zero */
+export const HELLO_WORLD_ERROR__INVALID_PRICE = 0x1773 // 6003
 
-export type HelloWorldError = typeof HELLO_WORLD_ERROR__COUNTER_OVERFLOW
+export type HelloWorldError =
+  | typeof HELLO_WORLD_ERROR__DROP_ID_OVERFLOW
+  | typeof HELLO_WORLD_ERROR__INVALID_CID
+  | typeof HELLO_WORLD_ERROR__INVALID_GEOHASH
+  | typeof HELLO_WORLD_ERROR__INVALID_PRICE
 
 let helloWorldErrorMessages: Record<HelloWorldError, string> | undefined
 if (process.env['NODE_ENV'] !== 'production') {
-  helloWorldErrorMessages = { [HELLO_WORLD_ERROR__COUNTER_OVERFLOW]: `Counter has reached the maximum value` }
+  helloWorldErrorMessages = {
+    [HELLO_WORLD_ERROR__DROP_ID_OVERFLOW]: `Drop ID overflow`,
+    [HELLO_WORLD_ERROR__INVALID_CID]: `CID is too long`,
+    [HELLO_WORLD_ERROR__INVALID_GEOHASH]: `Geohash must contain exactly 7 bytes`,
+    [HELLO_WORLD_ERROR__INVALID_PRICE]: `Unlock price must be greater than zero`,
+  }
 }
 
 export function getHelloWorldErrorMessage(code: HelloWorldError): string {
@@ -36,7 +52,10 @@ export function isHelloWorldError<TProgramErrorCode extends HelloWorldError>(
   error: unknown,
   transactionMessage: { instructions: Record<number, { programAddress: Address }> },
   code?: TProgramErrorCode,
+  config: { programAddress?: Address | HasAddress } = {},
 ): error is SolanaError<typeof SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM> &
   Readonly<{ context: Readonly<{ code: TProgramErrorCode }> }> {
-  return isProgramError<TProgramErrorCode>(error, transactionMessage, HELLO_WORLD_PROGRAM_ADDRESS, code)
+  const programAddressInput = config.programAddress ?? HELLO_WORLD_PROGRAM_ADDRESS
+  const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address
+  return isProgramError<TProgramErrorCode>(error, transactionMessage, programAddress, code)
 }

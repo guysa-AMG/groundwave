@@ -1,4 +1,7 @@
 use anchor_lang::prelude::*;
 
 #[constant]
-pub const COUNTER_SEED: &[u8] = b"counter";
+pub const DROP_SEED: &[u8] = b"drop";
+
+#[constant]
+pub const UNLOCK_SEED: &[u8] = b"unlock";
